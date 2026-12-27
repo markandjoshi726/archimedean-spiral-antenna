@@ -4,7 +4,7 @@
 %
 % Requires: MATLAB Antenna Toolbox
 
-clear; clc; close all;
+% Keep existing figures and workspace intact.
 
 %% 1. Design specifications
 freq          = 5e9;      % Design (operating) frequency: 5 GHz
@@ -13,7 +13,7 @@ numTurns      = 1.5;      % Number of turns
 innerRadius   = 0.0068;   % Inner radius, r1 (m)  -> sets f_high
 outerRadius   = 0.0273;   % Outer radius, r2 (m)  -> sets f_low
 
-c = physconst('LightSpeed');
+c = 299792458; % speed of light in vacuum (m/s)
 f_high = c/(2*pi*innerRadius);
 f_low  = c/(2*pi*outerRadius);
 fprintf('Theoretical f_low  = %.3f GHz\n', f_low/1e9);
@@ -29,23 +29,38 @@ figure('Name','Spiral Geometry');
 show(spiral);
 title('Archimedean Spiral Antenna Geometry');
 
-%% 3. Frequency sweep for impedance / return loss / VSWR
-freqRange = linspace(2e9, 8e9, 121);   % 2-8 GHz sweep
+%% 3. Derive every port metric from one impedance sweep
+Z0 = 50;
+fHz = (1e9:50e6:8e9).';
+Z = impedance(spiral, fHz.');
+sweep = port_metrics(fHz, Z, Z0);
+target = sweep.Frequency_Hz == freq;
+assert(nnz(target) == 1, 'Design frequency must be on the sweep grid.');
+disp(sweep(target, :));
 
+outputDir = fullfile(fileparts(fileparts(mfilename('fullpath'))), 'results');
+if ~isfolder(outputDir)
+    mkdir(outputDir);
+end
+writetable(sweep, fullfile(outputDir, 'sweep.csv'));
+
+band = fHz >= 2e9;
+fGHz = fHz / 1e9;
 figure('Name','Impedance');
-impedance(spiral, freqRange);
-title('Antenna Impedance vs Frequency');
+plot(fGHz(band), sweep.R_ohm(band), fGHz(band), sweep.X_ohm(band), '--');
+legend('Resistance','Reactance');
+xlabel('Frequency (GHz)'); ylabel('Impedance (ohm)'); grid on;
 
 figure('Name','Return Loss');
-returnLoss(spiral, freqRange);
-title('Return Loss vs Frequency');
+plot(fGHz(band), sweep.ReturnLoss_dB(band));
+xlabel('Frequency (GHz)'); ylabel('Return loss (dB)'); grid on;
 
 figure('Name','VSWR');
-vswrRange = linspace(1e9, 6e9, 101);
-vswr(spiral, vswrRange);
-title('VSWR vs Frequency');
+lowBand = fHz <= 6e9;
+plot(fGHz(lowBand), sweep.VSWR(lowBand));
+xlabel('Frequency (GHz)'); ylabel('VSWR'); grid on;
 
-%% 4. Current / charge distribution at design frequency
+%% 4. Current distribution at design frequency
 figure('Name','Current Distribution');
 current(spiral, freq);
 title(sprintf('Current Distribution on Antenna at %.1f GHz', freq/1e9));
@@ -55,10 +70,12 @@ figure('Name','3D Radiation Pattern');
 pattern(spiral, freq);
 title(sprintf('3D Radiation Pattern at %.1f GHz', freq/1e9));
 
-D = pattern(spiral, freq, 0, 0);   % Directivity at boresight (theta=0, phi=0)
-fprintf('Simulated directivity at %.1f GHz (boresight) = %.2f dBi\n', freq/1e9, D);
+% Sample the two normals to the xy plane separately from the in-plane direction.
+for el = [-90, 0, 90]
+    D = pattern(spiral, freq, 0, el, 'Type', 'directivity');
+    fprintf('Azimuth 0 deg, elevation %+d deg, directivity %.2f dBi\n', el, D);
+end
 
-% Azimuth and elevation cuts (useful for measuring HPBW, as in Fig. 4 of the report)
 figure('Name','Azimuth Pattern');
 patternAzimuth(spiral, freq, 0);
 title('Azimuth Cut at 5 GHz');
@@ -67,8 +84,17 @@ figure('Name','Elevation Pattern');
 patternElevation(spiral, freq, 0);
 title('Elevation Cut at 5 GHz');
 
-%% 6. Resonant frequency check (where reactance crosses zero)
-Z = impedance(spiral, freqRange);
-[~, idx] = min(abs(imag(Z)));
-fprintf('Approx. resonant frequency (X=0): %.3f GHz (R = %.1f ohm)\n', ...
-    freqRange(idx)/1e9, real(Z(idx)));
+%% 6. Locate sampled reactance zeros and intervals that bracket a crossing
+x = sweep.X_ohm(band);
+f = fGHz(band);
+exact = find(x == 0);
+crossings = find(x(1:end-1) .* x(2:end) < 0);
+if isempty(exact) && isempty(crossings)
+    disp('No reactance zero or sign change found in the sampled band.');
+end
+for k = exact.'
+    fprintf('Sampled zero reactance at %.3f GHz\n', f(k));
+end
+for k = crossings.'
+    fprintf('Reactance changes sign between %.3f and %.3f GHz\n', f(k), f(k+1));
+end

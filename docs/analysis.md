@@ -12,19 +12,32 @@ For a first estimate, set the wavelength equal to the circumference of the activ
 |:---:|:---:|
 | <img src="../figures/impedance.jpg" width="300" alt="Real and imaginary input impedance from 2 to 8 GHz"> | <img src="../figures/return-loss.jpg" width="300" alt="Simulated return loss over the same frequency sweep"> |
 
-The plotted impedance has a substantial real component near 5 GHz. A small reactive component alone cannot establish a match. For positive return loss RL in dB, the fraction of incident power reflected is 10^(-RL/10). Reading the plot to the nearest broad range gives 0.398 at 4 dB and 0.316 at 5 dB. This estimate describes mismatch only. It does not measure radiation efficiency.
+At 5 GHz, the graph suggests approximately 190 Ω resistance and nearly zero reactance. Assuming a real 50 Ω reference, the reflection coefficient is Γ = (Z − 50)/(Z + 50). Substituting 190 Ω gives |Γ| ≈ 0.583.
 
-## Interpreting the source
+| Quantity | Calculation | Estimate |
+|---|---|---:|
+| Return loss | −20 log₁₀\|Γ\| | 4.68 dB |
+| Fraction of incident power reflected | \|Γ\|² | 34% |
+| VSWR | (1 + \|Γ\|)/(1 − \|Γ\|) | 3.8 |
 
-- The final calculation selects the sampled frequency with the smallest absolute reactance. Confirm a sign change and refine the sweep before reporting an exact resonance. The original report’s 2.3 GHz resonance claim is not supported by the plotted reactance at that frequency.
-- The scalar pattern call samples azimuth 0° and elevation 0°. Treat it as one direction. For a spiral in the xy plane, compare the two normal directions at elevations +90° and −90° and search the full pattern for peak directivity.
-- The report shows [charge distribution](../figures/charge-distribution.jpg). The supplied script calls current(), which produces a different quantity. The archived figures are extracted from the report and have not been regenerated from this script.
+The extra digits show the arithmetic. The input values are approximate readings from a plot. Reflected power alone cannot determine radiation efficiency.
 
-## Proposed validation
+### Why the original VSWR needs checking
 
-1. Confirm the feed reference impedance and inspect convergence as the mesh is refined.
-2. Fabricate a prototype with an appropriate balanced feed. Calibrate a network analyzer at the feed reference plane and save the complex S11 sweep.
-3. Repeat with the antenna installed near the vehicle electronics. Compare resonance shifts and return loss against the standalone sweep.
-4. For a satellite modem, use an antenna appropriate to its actual band and polarization. Record message IDs, timestamps, byte counts and supply current in both directions. Report packet loss, latency and delivered throughput separately.
+![Original VSWR plot from the coursework report](../figures/vswr.jpg)
 
-These are proposed tests. The 5 GHz model has not been validated for a specific satellite modem.
+The archived trace approaches 1 around 5 GHz. A VSWR near 1 would imply very little reflected power, which conflicts with the other plots for the same feed. The archive lacks raw data to identify the cause. Check the reference impedance and geometry before comparing separate simulation runs.
+
+## Resonance and radiation
+
+- The reactance trace crosses zero near 5 GHz. It remains negative at 2.3 GHz, the resonance quoted in the report. The revised script identifies sampled zeros and brackets sign changes. Refine the frequency grid around each crossing to estimate its location more precisely.
+- Zero reactance means a resistive input. A match also requires the resistance to equal the reference impedance.
+- For an antenna in the xy plane, elevations ±90° point along the two normals. Elevation 0° samples the plane. See the [MATLAB pattern convention](https://www.mathworks.com/help/antenna/ref/cavity.pattern.html).
+- The original [charge distribution](../figures/charge-distribution.jpg) and the script’s current plot show different quantities. All archived images come from the original report.
+
+## Suggested validation
+
+1. Repeat the simulation with a finer mesh and compare the complex impedance at 5 GHz.
+2. Evaluate a balanced matching network and compare the resulting S11 against the original feed over the same frequency grid.
+3. For a prototype, calibrate a network analyzer at the feed reference plane and compare measured and simulated S11.
+
